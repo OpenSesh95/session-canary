@@ -21,3 +21,7 @@ Session-health canary for the primed job-portal seats on gcp-worker. Repo: OpenS
 - Read-only against the seat, always. The production submission batches are never touched.
 - Promotion: dev → test → cert → production per the enterprise protocol. Cert is the owner's tap on the TEST evidence; nothing arms before the tap.
 - TEST evidence must include a forced stale-profile read proving the DEAD detection fires, not only ALIVE reads on healthy sessions.
+
+## Records
+
+The 2026-11-16 drift record was relocated out of this repo on 2026-11-23 (footprint audit correction): ops records live in the Ledger/desk record home, not in GitHub. The byte-identical file is held at the gate desk's record home for this repo.
