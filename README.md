@@ -1,27 +1,77 @@
-# session-canary
+# Session Canary
 
-Session-health canary for the primed job-portal seats on gcp-worker. Repo: OpenSesh95/session-canary (private).
+A read-only health check for signed-in browser sessions: every few hours it fresh-loads each portal in its saved browser profile and records whether the session is still alive — detection only, never a login attempt.
 
-## What it checks
-- **LinkedIn** — worker profile `/opt/worker/profiles/p38ac37896ca9` (the Hammerhead/Hail Mary seat).
-- **Dice** — worker profile `/opt/worker/profiles/dice`.
-- Each check is a FRESH persistent-context load of the signed-in surface (LinkedIn feed / Dice dashboard). In-window reads overstate state — a session can read signed-in in its own window and still bounce to login on a fresh load (measured 2026-11-16: re-prime read signed-in at 13:57 CT, fresh load bounced at 14:03 CT). The fresh load is the persistence test.
-- States: ALIVE (signed-in surface loaded) · DEAD (login wall / password field / authwall) · UNKNOWN (neither signal) · ERROR (navigation failed) · NOT_PRIMED (no profile on the box).
+## 🎯 TL;DR
 
-## Cadence
-- On-box cron on gcp-worker: every 4 hours (`17 */4 * * *`), one pass per portal, no retry loops — LinkedIn showed a 429 on 2026-11-16; the canary never hammers a portal.
-- A Geneva-side reader (Automation Reliability desk) fetches the latest result over the tailnet (Tailscale Serve, broker pattern) on the same 4h rhythm and folds it into watchdog reporting.
+- **Fresh load is the test.** A session can look signed-in inside its own window and still bounce to a login wall on a fresh load. The canary always fresh-loads, so it measures persistence, not appearance.
+- **Five honest states.** `ALIVE`, `DEAD` (login wall), `UNKNOWN` (neither signal), `ERROR` (navigation failed), `NOT_PRIMED` (no saved profile on the host).
+- **One careful pass.** No retry loops; a rate-limit response from a portal is respected by simply checking less often.
+- **Silent when healthy.** Results append to a log and a latest-result file; only a non-alive state needs a human.
 
-## Failure behavior
-- ALIVE = silent. No report, no message.
-- DEAD / ERROR / NOT_PRIMED = exception the same reader run: to CoS + the Job Pipeline desk (the owning desk), naming the portal and the re-prime act. Detection only — the canary never re-primes, never logs in, never types a credential.
-- Results: `/opt/worker/session-canary.log` (append-only) + `/opt/worker/session-canary-latest.json`, served read-only via Tailscale Serve :8792 from a loopback static server.
+Status: private working repo. The checker landed in November 2026 and runs on a schedule on the worker host.
 
-## Discipline
-- Read-only against the seat, always. The production submission batches are never touched.
-- Promotion: dev → test → cert → production per the enterprise protocol. Cert is the owner's tap on the TEST evidence; nothing arms before the tap.
-- TEST evidence must include a forced stale-profile read proving the DEAD detection fires, not only ALIVE reads on healthy sessions.
+## 🧭 What it does and why
 
-## Records
+Saved browser sessions expire quietly, and the failure is usually discovered at the worst moment — when something tries to use the session. A canary that checks on a rhythm turns that surprise into a routine re-sign-in, and its read-only discipline means the check itself can never disturb the session it measures.
 
-The 2026-11-16 drift record was relocated out of this repo on 2026-11-23 (footprint audit correction): ops records live in the Ledger/desk record home, not in GitHub. The byte-identical file is held at the gate desk's record home for this repo.
+## 🏗️ How it is put together
+
+```text
+  scheduler (every 4 hours)
+       |
+       v
+  +-------------------+     fresh persistent-context load
+  |  session-canary   | --> portal A profile --> ALIVE / DEAD / ...
+  |  .js              | --> portal B profile --> ALIVE / DEAD / ...
+  +-------------------+
+       |
+       v
+  append-only log + latest-result JSON
+       |
+       v
+  reader folds non-ALIVE states into reporting
+```
+
+## ▶️ Where it runs
+
+On the worker host that holds the saved browser profiles, under cron, using a headless browser. A small static server publishes the latest result on the local network for a reader to pick up. The checker never types a credential, never logs in, and never touches any submission workflow.
+
+## 🧪 Worked example (synthetic)
+
+One pass over two portals, with made-up results, writes lines like:
+
+```text
+CANARY portal-a ALIVE url=https://example.com/feed/ title=Feed
+CANARY portal-b DEAD url=https://example.com/login title=Sign in
+```
+
+and a latest-result file naming each portal's state with a timestamp. `portal-b` reading `DEAD` is the signal for a human to re-sign-in that profile; the canary itself does nothing further.
+
+## 🗂️ Folder map
+
+```text
+session-canary.js   the checker
+canary-pub.service  systemd unit publishing the latest result
+docs/               architecture, deployment, security notes
+```
+
+## 🚀 Run and test
+
+```bash
+node session-canary.js
+```
+
+Running it requires the saved profiles and the browser automation library on the host; there is no test suite — verification is a forced stale-profile read proving `DEAD` detection fires, not only `ALIVE` reads on healthy sessions.
+
+## 📜 Version history
+
+- **2026-11-16** — Checker and README land; fresh-load persistence behavior measured the same day.
+- **2026-11-17** — Result-publishing service added.
+- **2026-11-20** — Repo structure aligned to the standard skeleton.
+- **2026-11-23** — Operations records moved out of the repo; code and docs remain.
+- **2026-12-16** — Documentation standardized: this README, the `docs/` guides, and core repo files.
+
+## 📄 License
+
+MIT — see `LICENSE`. This is a private working repo.
