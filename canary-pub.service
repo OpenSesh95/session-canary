@@ -4,6 +4,6 @@ After=network.target
 [Service]
 ExecStart=/usr/bin/python3 -m http.server 8793 --bind 127.0.0.1 --directory /opt/worker/canary-pub
 Restart=always
-User=sesh_saurabh
+User=canary
 [Install]
 WantedBy=multi-user.target
