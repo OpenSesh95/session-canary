@@ -9,7 +9,7 @@ A read-only health check for signed-in browser sessions: every few hours it fres
 - **One careful pass.** No retry loops; a rate-limit response from a portal is respected by simply checking less often.
 - **Silent when healthy.** Results append to a log and a latest-result file; only a non-alive state needs a human.
 
-Status: private working repo. The checker landed in November 2026 and runs on a schedule on the worker host.
+Status: public repo. The checker landed in November 2026 and runs on a schedule on the worker host.
 
 ## 🧭 What it does and why
 
@@ -74,4 +74,4 @@ Running it requires the saved profiles and the browser automation library on the
 
 ## 📄 License
 
-MIT — see `LICENSE`. This is a private working repo.
+Apache-2.0 — see `LICENSE`. Copyright (c) 2026 Saurabh Seshabhattar.
