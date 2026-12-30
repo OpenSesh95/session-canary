@@ -36,7 +36,9 @@ async function check(p) {
       args: ['--no-sandbox'],
     });
     const page = ctx.pages()[0] || (await ctx.newPage());
-    await page.goto(p.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    // Probe URLs come from the PROBES list in this file, never from input; only https is allowed.
+    if (!/^https:\/\//.test(p.url)) return { state: 'ERROR', url: p.url, title: 'probe url must be https' };
+    await page.goto(p.url, { waitUntil: 'domcontentloaded', timeout: 45000 }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
     await page.waitForTimeout(5000);
     const url = page.url();
     const title = await page.title().catch(() => '');
