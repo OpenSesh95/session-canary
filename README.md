@@ -15,23 +15,29 @@ Status: public repo. The checker landed in November 2026 and runs on a schedule 
 
 Saved browser sessions expire quietly, and the failure is usually discovered at the worst moment — when something tries to use the session. A canary that checks on a rhythm turns that surprise into a routine re-sign-in, and its read-only discipline means the check itself can never disturb the session it measures.
 
-## 🏗️ How it is put together
+## 🏗️ Architecture
 
-```text
-  scheduler (every 4 hours)
-       |
-       v
-  +-------------------+     fresh persistent-context load
-  |  session-canary   | --> portal A profile --> ALIVE / DEAD / ...
-  |  .js              | --> portal B profile --> ALIVE / DEAD / ...
-  +-------------------+
-       |
-       v
-  append-only log + latest-result JSON
-       |
-       v
-  reader folds non-ALIVE states into reporting
+A scheduled run of `session-canary.js` fresh-loads each entry in its `PORTALS` list from that portal's saved browser profile, classifies the page into one of five states, and writes a log line plus a latest-result JSON; a separate systemd unit serves the published results on localhost.
+
+```mermaid
+flowchart TD
+    CRON["scheduler<br/>every 4 hours"] --> JS["session-canary.js<br/>loop over PORTALS"]
+    JS --> P{"profile dir<br/>exists?"}
+    P -->|no| NP["NOT_PRIMED"]
+    P -->|yes| L["chromium.launchPersistentContext<br/>headless, saved profile"]
+    L --> G["page.goto portal URL<br/>https only, no retries"]
+    G -->|exception| ER["ERROR"]
+    G --> C{"classify page"}
+    C -->|"password field or login URL"| DEAD["DEAD"]
+    C -->|"alive text or expected URL"| AL["ALIVE"]
+    C -->|neither| UN["UNKNOWN"]
+    NP & ER & DEAD & AL & UN --> LOG[("session-canary.log<br/>CANARY lines, append-only")]
+    NP & ER & DEAD & AL & UN --> LAT[("session-canary-latest.json")]
+    SRV["canary-pub.service<br/>python http.server :8793 on localhost"] -->|serves| PUB[("canary-pub directory")]
 ```
+
+- `session-canary.js` — `PORTALS` list, `check()` classifier, log and latest-result writes
+- `canary-pub.service` — static server for the published result directory (how results are copied into it lives outside this repo)
 
 ## ▶️ Where it runs
 
